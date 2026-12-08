@@ -382,6 +382,441 @@ function trkShowInitials(score, label) {
 }
 if (best > 0) hubWrite(best, best.toLocaleString('en-US') + 'm', 0); // seed the hub with any existing best
 
+/* ==== AUDIO =============================================================
+   Corpse Run music + SFX: the family AU engine (Flair! and its skins),
+   re-skinned for a graveyard at night — 100% synthesized WebAudio, no
+   audio files. Where the other games are rooms full of people, this one
+   is empty and haunted: a dark spooky pulse at 84 BPM in A harmonic
+   minor (Am–Am–F–E) — a heartbeat thump under a low drone, a detuned
+   music box picking out a sparse minor motif, and now and then a gust
+   of wind or a distant owl, both kept very quiet. No cheerful voices.
+   Failure-proof by design: the context is only created on a user
+   gesture, and every entry point is wrapped — if audio is blocked,
+   missing, or broken, the game plays exactly as it did without it. */
+var AU = (function () {
+  var MUTE_KEY = 'corpserun_muted';
+  var ctx = null;        // AudioContext (lazy — first user gesture only)
+  var master = null;     // master gain -> compressor -> destination
+  var musicBus = null;   // music gain (faded in/out with the run)
+  var sfxBus = null;     // effects gain
+  var padFilter = null;  // shared lowpass for the drone pad (300 Hz — dark)
+  var bassFilter = null; // shared lowpass for heartbeat / bass body
+  var noiseBuf = null;   // shared 1s white-noise buffer
+  var started = false;   // context successfully created at least once
+  var musicPlaying = false;
+  var schedTimer = null;
+  var step = 0;          // 8th-note position in the 32-step (4-bar) loop
+  var nextStepTime = 0;
+  var muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* private mode */ }
+
+  var BPM = 84;
+  var STEP_DUR = 60 / BPM / 2;   // one 8th note ≈ 0.357s
+  var MUSIC_LEVEL = 0.8;         // music bus level while the run is live
+  var HUSH_LEVEL = 0.12;         // music bus level while paused
+  // One chord per bar: Am — Am — F — E (A harmonic minor; the E major
+  // chord carries the G#, the leading tone that keeps pulling home).
+  // pad = low drone voicing (MIDI); root/fifth kept for the record —
+  // the heartbeat does the bass work in this skin.
+  var BARS = [
+    { pad: [45, 52, 57, 60], root: 33, fifth: 40 },  // Am — A2 E3 A3 C4
+    { pad: [45, 48, 52, 57], root: 33, fifth: 40 },  // Am — A2 C3 E3 A3
+    { pad: [41, 48, 53, 57], root: 29, fifth: 36 },  // F  — F2 C3 F3 A3
+    { pad: [40, 47, 52, 56], root: 28, fifth: 35 }   // E  — E2 B2 E3 G#3
+  ];
+  // The music-box motif — sparse minor notes scattered across the loop,
+  // each with a gate so no two loops pick exactly the same path through
+  // the graveyard. step = position in the 32-step loop; note = MIDI.
+  var MOTIF = [
+    { step: 2,  note: 76, gate: 1.0 },   // E5 over Am
+    { step: 6,  note: 72, gate: 1.0 },   // C5
+    { step: 10, note: 69, gate: 1.0 },   // A4 — home, second Am bar
+    { step: 14, note: 71, gate: 0.6 },   // B4, sometimes
+    { step: 18, note: 77, gate: 1.0 },   // F5 over F
+    { step: 22, note: 72, gate: 0.85 },  // C5
+    { step: 26, note: 76, gate: 1.0 },   // E5 over E
+    { step: 29, note: 68, gate: 0.7 },   // G#4 — the leading tone, leaning home
+    { step: 31, note: 69, gate: 0.5 }    // A4 pickup, half the time
+  ];
+  function mf(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  function ensureCtx() {
+    if (ctx) {
+      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+      return true;
+    }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      ctx = new AC();
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 5;
+      comp.attack.value = 0.004; comp.release.value = 0.24;
+      comp.connect(ctx.destination);
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.9;
+      master.connect(comp);
+      musicBus = ctx.createGain(); musicBus.gain.value = 0.0001; musicBus.connect(master);
+      sfxBus = ctx.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+      padFilter = ctx.createBiquadFilter(); padFilter.type = 'lowpass';
+      padFilter.frequency.value = 300; padFilter.Q.value = 0.4; padFilter.connect(musicBus);
+      bassFilter = ctx.createBiquadFilter(); bassFilter.type = 'lowpass';
+      bassFilter.frequency.value = 240; bassFilter.Q.value = 0.4; bassFilter.connect(musicBus);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      started = true;
+      return true;
+    } catch (e) { ctx = null; return false; }
+  }
+
+  /* ------------------------- music voices ------------------------- */
+  // The drone: the family pad voice slowed right down and pushed through
+  // the 300 Hz lowpass — all body, no top. Chords arrive like fog.
+  function droneNote(midi, t, dur) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.034, t + 0.9);
+    g.gain.setValueAtTime(0.034, t + Math.max(0.9, dur - 0.5));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.8);
+    var o1 = ctx.createOscillator(); o1.type = 'triangle'; o1.frequency.value = mf(midi);
+    var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = mf(midi); o2.detune.value = 6;
+    var g2 = ctx.createGain(); g2.gain.value = 0.5;
+    o1.connect(g); o2.connect(g2); g2.connect(g);
+    g.connect(padFilter);
+    o1.start(t); o2.start(t);
+    o1.stop(t + dur + 0.9); o2.stop(t + dur + 0.9);
+  }
+  // The heartbeat: a low sine thump that falls as it speaks — lub-dub.
+  function thump(t, peak) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(72, t);
+    o.frequency.exponentialRampToValueAtTime(36, t + 0.13);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(bassFilter);
+    o.start(t); o.stop(t + 0.2);
+  }
+  // The music box: a sine fundamental, a twin detuned +9 cents (old,
+  // slightly out of tune) and a faint 3rd-harmonic ping, with a long
+  // decay. Used for the motif (music bus) and the ghostly SFX (sfx bus).
+  function boxNote(midi, t, peak, dur, dest) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = mf(midi);
+    var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = mf(midi); o2.detune.value = 9;
+    var g2 = ctx.createGain(); g2.gain.value = 0.55;
+    var o3 = ctx.createOscillator(); o3.type = 'sine'; o3.frequency.value = mf(midi) * 3;
+    var g3 = ctx.createGain(); g3.gain.value = 0.14;
+    o1.connect(g); o2.connect(g2); g2.connect(g); o3.connect(g3); g3.connect(g);
+    g.connect(dest);
+    o1.start(t); o2.start(t); o3.start(t);
+    o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); o3.stop(t + dur + 0.05);
+  }
+  // A gust of wind through the gravestones — VERY quiet on purpose.
+  function windGust(t) {
+    var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    src.playbackRate.value = 0.5;
+    var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.6;
+    f.frequency.setValueAtTime(220, t);
+    f.frequency.linearRampToValueAtTime(540, t + 1.4);
+    f.frequency.linearRampToValueAtTime(200, t + 3.0);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.016, t + 1.4);
+    g.gain.linearRampToValueAtTime(0.0001, t + 3.0);
+    src.connect(f); f.connect(g); g.connect(musicBus);
+    src.start(t, Math.random() * 0.5); src.stop(t + 3.1);
+  }
+  // A distant owl — two soft hoots, kept at the edge of hearing.
+  function hoot(t, dur) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(392, t);
+    o.frequency.linearRampToValueAtTime(330, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.018, t + dur * 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 800;
+    o.connect(f); f.connect(g); g.connect(musicBus);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function owlHoot(t) { hoot(t, 0.30); hoot(t + 0.42, 0.22); }
+
+  /* ------------------------- music scheduler ------------------------- */
+  function scheduleStep(s, t) {
+    var bar = BARS[Math.floor(s / 8) % 4];
+    var inBar = s % 8;
+    if (inBar === 0) {
+      for (var i = 0; i < bar.pad.length; i++) droneNote(bar.pad[i], t, STEP_DUR * 8);
+    }
+    // heartbeat: lub on the beat, dub an 8th later, on beats 1 and 3
+    if (inBar === 0 || inBar === 4) thump(t, 0.20);
+    if (inBar === 1 || inBar === 5) thump(t, 0.11);
+    for (var j = 0; j < MOTIF.length; j++) {
+      if (MOTIF[j].step === s && Math.random() < MOTIF[j].gate) {
+        boxNote(MOTIF[j].note, t, 0.05, 2.0, musicBus);
+      }
+    }
+    // weather & wildlife — occasional, probabilistic, very quiet
+    if (s === 16 && Math.random() < 0.5) windGust(t);
+    if (s === 24 && Math.random() < 0.3) windGust(t);
+    if (s === 20 && Math.random() < 0.22) owlHoot(t);
+  }
+  function tick() {
+    if (!ctx) return;
+    if (!musicPlaying || ctx.state !== 'running') {
+      // stay parked just ahead of the clock so resume never bursts
+      nextStepTime = Math.max(nextStepTime, ctx.currentTime + 0.06);
+      return;
+    }
+    if (nextStepTime < ctx.currentTime - 0.1) nextStepTime = ctx.currentTime + 0.05;
+    while (nextStepTime < ctx.currentTime + 0.18) {
+      try { scheduleStep(step, nextStepTime); } catch (e) { /* skip a step, keep haunting */ }
+      nextStepTime += STEP_DUR;
+      step = (step + 1) % 32;
+    }
+  }
+  function startMusic() {
+    if (!ensureCtx()) return;
+    musicPlaying = true;
+    try {
+      musicBus.gain.cancelScheduledValues(ctx.currentTime);
+      musicBus.gain.setTargetAtTime(MUSIC_LEVEL, ctx.currentTime, 0.5);
+    } catch (e) {}
+    if (!schedTimer) {
+      step = 0;
+      nextStepTime = ctx.currentTime + 0.08;
+      schedTimer = setInterval(tick, 90);
+    }
+  }
+  function stopMusic() {
+    musicPlaying = false;
+    if (ctx && musicBus) {
+      try { musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.22); } catch (e) {}
+    }
+  }
+
+  /* ------------------------- sfx voices ------------------------- */
+  function blip(midi, t, peak, dur, detune) {
+    var o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = mf(midi);
+    if (detune) o.detune.value = detune;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(sfxBus);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function noiseHit(t, freq, q, peak, dur, type) {
+    var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    var f = ctx.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(sfxBus);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+  }
+  function whoosh(t, f0, f1, peak, dur) {
+    var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.0;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(sfxBus);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+  }
+  function sJump() {
+    if (!ensureCtx()) return;
+    whoosh(ctx.currentTime, 380, 1350, 0.10, 0.17);   // soft whoosh up
+  }
+  function sDoubleJump() {
+    if (!ensureCtx()) return;
+    whoosh(ctx.currentTime, 640, 2300, 0.11, 0.16);   // higher whoosh
+  }
+  function sLand() {
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime;
+    // faint thud — a ghost barely weighs anything
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(130, t);
+    o.frequency.exponentialRampToValueAtTime(52, t + 0.08);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.10, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
+    o.connect(g); g.connect(sfxBus);
+    o.start(t); o.stop(t + 0.12);
+    noiseHit(t, 480, 0.7, 0.035, 0.06, 'lowpass');
+  }
+  // A plucked-string voice for the near-miss sting.
+  function pluck(midi, t, peak, dur) {
+    var o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = mf(midi);
+    var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = mf(midi + 12);
+    var g2 = ctx.createGain(); g2.gain.value = 0.22;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); o2.connect(g2); g2.connect(g);
+    g.connect(sfxBus);
+    o.start(t); o2.start(t);
+    o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
+  function sNearMiss() {
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime;
+    // E5 and F5 a hair apart — a minor-second shiver as it brushes past
+    pluck(76, t, 0.085, 0.30);
+    pluck(77, t + 0.035, 0.07, 0.26);
+  }
+  function sCoin() {
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime;
+    // ghostly chime — the music box, an octave up and further away
+    boxNote(83, t, 0.05, 1.3, sfxBus);        // B5
+    boxNote(88, t + 0.06, 0.045, 1.5, sfxBus); // E6
+  }
+  function sMilestone() {
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime;
+    var notes = [69, 72, 76, 81];  // A4 C5 E5 A5 — a graveyard passed
+    for (var i = 0; i < notes.length; i++) {
+      boxNote(notes[i], t + i * 0.07, 0.065, 1.7, sfxBus);
+    }
+  }
+  function clusterNote(midi, t, peak, dur) {
+    var o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = mf(midi);
+    var o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = mf(midi); o2.detune.value = -11;
+    var g2 = ctx.createGain(); g2.gain.value = 0.6;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); o2.connect(g2); g2.connect(g);
+    g.connect(sfxBus);
+    o.start(t); o2.start(t);
+    o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+  }
+  function sDeath() {
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime;
+    // dissonant sting — A against Bb, the ghost coming apart at the seams
+    clusterNote(45, t, 0.11, 0.85);   // A2
+    clusterNote(46, t, 0.10, 0.85);   // Bb2 — the clash
+    clusterNote(52, t, 0.07, 0.7);    // E3
+    // low thud underneath
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g); g.connect(sfxBus);
+    o.start(t); o.stop(t + 0.3);
+    noiseHit(t, 700, 0.8, 0.12, 0.3, 'lowpass');
+  }
+  function sGameOver() {
+    stopMusic();
+    if (!ensureCtx()) return;
+    var t = ctx.currentTime + 0.05;
+    // music-box closer in minor — E5 down to A4, left ringing in the dark
+    boxNote(76, t, 0.075, 2.4, sfxBus);
+    boxNote(69, t + 0.42, 0.075, 2.8, sfxBus);
+  }
+  function sClick() {
+    if (!ensureCtx()) return;
+    // a soft E5 — the family G5 tick sits too bright against this skin
+    blip(76, ctx.currentTime, 0.05, 0.05, 0);
+  }
+  function sHush() {
+    if (ctx && musicBus && musicPlaying) {
+      try { musicBus.gain.setTargetAtTime(HUSH_LEVEL, ctx.currentTime, 0.1); } catch (e) {}
+    }
+  }
+  function sResume() {
+    if (ctx && musicBus && musicPlaying) {
+      try { musicBus.gain.setTargetAtTime(MUSIC_LEVEL, ctx.currentTime, 0.15); } catch (e) {}
+    }
+  }
+
+  /* ------------------------- mute: button + M key ------------------------- */
+  var muteBtn = null;
+  function paintBtn() { if (muteBtn) muteBtn.textContent = muted ? '🔇' : '🔊'; }
+  function setMuted(m) {
+    muted = !!m;
+    try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) {}
+    if (ctx && master) {
+      try { master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.03); } catch (e) {}
+    }
+    paintBtn();
+  }
+  function toggleMute() {
+    setMuted(!muted);
+    if (!muted) sClick();  // a little tick to confirm the sound is back
+  }
+  try {
+    var box = document.getElementById('gameBox') || document.getElementById('wrap');
+    if (box) {
+      if (!box.style.position) box.style.position = 'relative';
+      muteBtn = document.createElement('button');
+      muteBtn.type = 'button';
+      muteBtn.title = 'Toggle sound (M)';
+      muteBtn.setAttribute('aria-label', 'Toggle sound');
+      muteBtn.setAttribute('style', 'position:absolute;right:10px;bottom:10px;z-index:60;width:42px;height:42px;border-radius:50%;border:1px solid #3d3d5c;background:rgba(20,20,34,.86);font-size:19px;line-height:1;cursor:pointer;color:#fff;padding:0;');
+      muteBtn.addEventListener('click', function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        toggleMute();
+      });
+      box.appendChild(muteBtn);
+      paintBtn();
+    }
+  } catch (e) { /* no button, no problem */ }
+  try {
+    window.addEventListener('keydown', function (ev) {
+      if (!ev || ev.code !== 'KeyM') return;
+      var tg = ev.target;
+      if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA')) return;
+      toggleMute();
+    });
+  } catch (e) { /* M key is a bonus, not a dependency */ }
+  // keep the haunting in the room: hush everything while the tab is hidden
+  try {
+    document.addEventListener('visibilitychange', function () {
+      try {
+        if (!ctx) return;
+        if (document.hidden) { if (ctx.state === 'running') ctx.suspend(); }
+        else if (started && ctx.state === 'suspended') ctx.resume();
+      } catch (e) {}
+    });
+  } catch (e) { /* visibility handling is a bonus too */ }
+
+  return {
+    start: function () { try { startMusic(); } catch (e) {} },
+    jump: function () { try { sJump(); } catch (e) {} },
+    doubleJump: function () { try { sDoubleJump(); } catch (e) {} },
+    land: function () { try { sLand(); } catch (e) {} },
+    nearMiss: function () { try { sNearMiss(); } catch (e) {} },
+    coin: function () { try { sCoin(); } catch (e) {} },
+    milestone: function () { try { sMilestone(); } catch (e) {} },
+    death: function () { try { sDeath(); } catch (e) {} },
+    gameOver: function () { try { sGameOver(); } catch (e) {} },
+    hush: function () { try { sHush(); } catch (e) {} },
+    resume: function () { try { sResume(); } catch (e) {} },
+    click: function () { try { sClick(); } catch (e) {} }
+  };
+})();
+
 function resetGame() {
   gameState = 'playing';
   paused = false;
@@ -393,6 +828,7 @@ function resetGame() {
   scrollFar = 0; scrollMid = 0; simTime = 0; shake = 0;
   document.getElementById('pauseBtn').textContent = '⏸ Pause';
   setMsg('Run, ghost, run! Your corpse is out there somewhere…');
+  AU.start();
   updateHUD();
 }
 
@@ -448,10 +884,12 @@ function jump() {
     ghost.vy = JUMP_VEL;
     ghost.jumps = 1;
     puff(ghost.x, GROUND_Y, 5);
+    AU.jump();
   } else if (ghost.jumps === 1) {
     ghost.vy = JUMP2_VEL;
     ghost.jumps = 2;
     ringPuff(ghost.x, ghost.y);
+    AU.doubleJump();
   }
 }
 
@@ -506,6 +944,8 @@ function die(cause) {
   ghost.dead = true;
   shake = 7;
   puff(ghost.x, ghost.y - 18, 14);
+  AU.death();
+  AU.gameOver();
   const d = distM();
   if (d > best) {
     best = d;
@@ -545,13 +985,14 @@ function update(dt) {
     speed = Math.min(MAX_SPEED, START_SPEED + cp * SPEED_PER_CHECKPOINT);
     addFloater('🪦 ' + (cp * CHECKPOINT_M) + 'm — faster now…', W / 2, 120, '#cfd8ff');
     setMsg('🪦 Graveyard checkpoint: ' + (cp * CHECKPOINT_M) + 'm. The run speeds up. Rude, but fair.');
+    AU.milestone();
   }
 
   // Ghost physics
   ghost.vy += GRAVITY * dt;
   ghost.y += ghost.vy * dt;
   if (ghost.y >= GROUND_Y) {
-    if (ghost.jumps > 0 && ghost.vy > 300) puff(ghost.x, GROUND_Y, 4);
+    if (ghost.jumps > 0 && ghost.vy > 300) { puff(ghost.x, GROUND_Y, 4); AU.land(); }
     ghost.y = GROUND_Y;
     ghost.vy = 0;
     ghost.jumps = 0;
@@ -577,6 +1018,13 @@ function update(dt) {
   for (const o of obstacles) {
     o.x -= dx;
     if (rectsOverlap(gh, obstacleHitbox(o))) { die(DEATH_LINES[o.key]); return; }
+    // Near miss: the obstacle's trailing edge slips past the ghost and
+    // the ghost cleared it by less than 55px — close enough to feel it.
+    if (!o.passed && o.x + o.w / 2 < ghost.x - 15) {
+      o.passed = true;
+      const clearance = (GROUND_Y - o.h) - ghost.y;
+      if (clearance >= 0 && clearance < 55) AU.nearMiss();
+    }
   }
   obstacles = obstacles.filter(o => o.x > -90);
 
@@ -595,6 +1043,7 @@ function update(dt) {
       gold += COIN_VALUE;
       sparkle(c.x, c.y);
       addFloater('+1g', c.x, c.y - 16, '#f5c542');
+      AU.coin();
     }
   }
   coins = coins.filter(c => !c.taken && c.x > -40);
@@ -814,17 +1263,20 @@ function togglePause() {
   if (gameState !== 'playing') return;
   paused = !paused;
   hubFlush();
+  if (paused) AU.hush(); else AU.resume();
   document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
   setMsg(paused ? 'Paused. The corpse waits (it\'s good at that).' : 'Running again!');
 }
 document.getElementById('pauseBtn').onclick = togglePause;
 
 function startFromMenu() {
+  AU.click();
   document.getElementById('startScreen').classList.add('hidden');
   resetGame();
   trkPlay();
 }
 function restart() {
+  AU.click();
   document.getElementById('endScreen').classList.add('hidden');
   resetGame();
   trkPlay();
@@ -859,7 +1311,7 @@ if (typeof module !== 'undefined' && module.exports) {
     W, H, GROUND_Y, PX_PER_M, GRAVITY, JUMP_VEL, JUMP2_VEL,
     START_SPEED, MAX_SPEED, SPEED_PER_CHECKPOINT, CHECKPOINT_M, OBSTACLES,
     resetGame, update, jump, spawnObstacle, spawnCoinRow,
-    ghostHitbox, obstacleHitbox, rectsOverlap, distM,
+    ghostHitbox, obstacleHitbox, rectsOverlap, distM, AU,
     get state() {
       return { gameState, paused, ghost, obstacles, coins, gold, speed, distPx, checkpointsPassed, best };
     }
