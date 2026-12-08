@@ -145,6 +145,29 @@ let distPx, gold, speed, checkpointsPassed;
 let spawnIn, coinIn, scrollFar, scrollMid, simTime, shake;
 let best = parseInt(localStorage.getItem('corpse_run_best') || '0', 10);
 
+// ---------- Hub stats (shared with the games hub page) ----------
+const HUB_KEY = 'sensicode99_game_stats';
+let hubPending = 0; // seconds of live play not yet written out
+function hubWrite(bestVal, bestLabel, addSecs) {
+  try {
+    const all = JSON.parse(localStorage.getItem(HUB_KEY) || '{}');
+    const cur = all['corpse-run'] || { best: 0, bestLabel: '', seconds: 0 };
+    if (typeof bestVal === 'number' && bestVal > cur.best) { cur.best = bestVal; cur.bestLabel = bestLabel; }
+    if (addSecs > 0) cur.seconds += addSecs;
+    all['corpse-run'] = cur;
+    localStorage.setItem(HUB_KEY, JSON.stringify(all));
+  } catch (e) { /* storage blocked — the game plays on regardless */ }
+}
+function hubTick(dt) { // call once per frame while a run is live and unpaused
+  hubPending += dt;
+  if (hubPending >= 5) { const w = Math.floor(hubPending); hubPending -= w; hubWrite(null, null, w); }
+}
+function hubFlush() { // call on game over / pause / pagehide so no playtime is lost
+  if (hubPending >= 1) { const w = Math.floor(hubPending); hubPending -= w; hubWrite(null, null, w); }
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', hubFlush);
+if (best > 0) hubWrite(best, best.toLocaleString('en-US') + 'm', 0); // seed the hub with any existing best
+
 function resetGame() {
   gameState = 'playing';
   paused = false;
@@ -273,7 +296,9 @@ function die(cause) {
   if (d > best) {
     best = d;
     localStorage.setItem('corpse_run_best', String(best));
+    hubWrite(best, best.toLocaleString('en-US') + 'm', 0);
   }
+  hubFlush();
   document.getElementById('endText').textContent =
     cause + ' Distance: ' + d + 'm — Gold recovered: ' + gold + 'g. ' +
     'Best run: ' + best + 'm. The corpse will wait. It has practice.';
@@ -573,6 +598,7 @@ document.addEventListener('keydown', ev => {
 function togglePause() {
   if (gameState !== 'playing') return;
   paused = !paused;
+  hubFlush();
   document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
   setMsg(paused ? 'Paused. The corpse waits (it\'s good at that).' : 'Running again!');
 }
@@ -597,7 +623,7 @@ let lastTs = 0;
 function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
   lastTs = ts;
-  if (gameState === 'playing' && !paused) update(dt);
+  if (gameState === 'playing' && !paused) { update(dt); hubTick(dt); }
   draw();
   requestAnimationFrame(frame);
 }
