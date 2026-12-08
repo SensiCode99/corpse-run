@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Corpse Run — Benedict died. Again.</title>
+<style>
+  :root{
+    --gold:#f5c542; --panel:#232338; --panel2:#2c2c44; --ink:#f2ead8;
+    --accent:#7ac74f; --danger:#e5534b; --line:#3d3d5c;
+    --ghost:#cfd8ff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:#14141f; color:var(--ink);
+    font-family:Verdana, Geneva, Tahoma, sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:14px 8px 30px; min-height:100vh;
+  }
+  h1{font-size:26px; letter-spacing:1px; color:var(--ghost); text-shadow:2px 2px 0 #000;}
+  h1 .sub{display:block; font-size:12px; color:#bdbd9d; letter-spacing:2px; margin-top:3px; text-shadow:none;}
+  #wrap{width:768px; max-width:96vw;}
+  /* ---------- HUD ---------- */
+  #hud{
+    display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
+    background:var(--panel); border:2px solid var(--line); border-radius:10px;
+    padding:8px; margin:10px 0 8px;
+  }
+  .stat{
+    background:var(--panel2); border:1px solid var(--line); border-radius:8px;
+    padding:5px 10px; font-size:13px; min-width:110px; text-align:center; flex:1;
+  }
+  .stat b{display:block; font-size:16px; color:#fff;}
+  .hbtn{
+    background:#3a3a5e; color:var(--ink); border:2px solid #55557a; border-radius:8px;
+    font-family:inherit; font-size:13px; font-weight:bold; padding:6px 12px; cursor:pointer;
+  }
+  .hbtn:hover{background:#4a4a74;}
+  /* ---------- Canvas ---------- */
+  #gameBox{position:relative; width:768px; max-width:96vw;}
+  canvas{
+    background:#79a86b; border:3px solid #0c0c14; border-radius:8px; display:block;
+    width:100%; height:auto; cursor:pointer; touch-action:none;
+    -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+  }
+  #msg{min-height:20px; font-size:13px; color:var(--gold); margin-top:8px; text-align:center;}
+  #hint{font-size:11px; color:#8f8fae; text-align:center; margin-top:2px;}
+  /* ---------- Overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; background:rgba(10,10,20,.88);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px; border-radius:8px; z-index:5;
+  }
+  .overlay h2{font-size:32px; color:var(--ghost); text-shadow:2px 2px 0 #000; margin-bottom:10px;}
+  .overlay p{font-size:14px; line-height:1.55; max-width:560px; margin-bottom:8px;}
+  .overlay .howto{text-align:left; font-size:13px; background:rgba(255,255,255,.06);
+    border:1px solid var(--line); border-radius:8px; padding:10px 16px; margin:8px 0 14px;}
+  .bigbtn{
+    background:var(--accent); color:#10240a; border:2px solid #a5e08a; border-radius:10px;
+    font-family:inherit; font-size:17px; font-weight:bold; padding:11px 28px; cursor:pointer;
+  }
+  .bigbtn:hover{background:#93dd6d;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<h1>👻 CORPSE RUN <span class="sub">BENEDICT DIED. AGAIN. THE WALK BACK IS THE GAME.</span></h1>
+<div id="wrap">
+  <div id="hud">
+    <div class="stat">Distance<b id="distTxt">0m</b></div>
+    <div class="stat">Gold recovered<b id="goldTxt">0g</b></div>
+    <div class="stat">Next graveyard<b id="graveTxt">500m</b></div>
+    <div class="stat">Best<b id="bestTxt">0m</b></div>
+    <button class="hbtn" id="pauseBtn">⏸ Pause</button>
+  </div>
+
+  <div id="gameBox">
+    <canvas id="game" width="768" height="432"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <h2>👻 CORPSE RUN</h2>
+      <p>Benedict the warrior has died in the Riverglades jungle. <b>Again.</b> No mount, no
+         shortcuts — just a ghost, a long run back to his corpse, and every raptor and viper
+         he annoyed on the way in.</p>
+      <div class="howto">
+        🏃 Your ghost runs on his own. <b>Space / Click / Tap</b> to jump — press again mid-air to double-jump.<br>
+        🦖 Jump the raptors, vipers, rocks and puddles. One touch and the run ends (yes, again).<br>
+        🪙 Grab gold coins on the way — the mount fund grows even in death.<br>
+        🪦 Every 500m you pass a graveyard checkpoint… and the run gets a little faster.
+      </div>
+      <button class="bigbtn" id="startBtn">START THE RUN BACK</button>
+      <p id="bestLine" style="margin-top:12px; font-size:12px; color:#bdbd9d;"></p>
+    </div>
+
+    <div class="overlay hidden" id="endScreen">
+      <h2>💀 YOU DIED. AGAIN.</h2>
+      <p id="endText"></p>
+      <button class="bigbtn" id="againBtn">RUN IT BACK</button>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+  <div id="hint">Space / ↑ / W / click / tap = jump (×2 for double-jump) · P = pause · The corpse isn't getting any fresher.</div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   CORPSE RUN — an original little endless runner.
+   Benedict died again. His ghost has to run back to the corpse.
+   All art is emoji + canvas shapes. No external assets. No sound.
+   ===================================================================== */
+
+// ---------- Board ----------
+const W = 768, H = 432;
+const GROUND_Y = 368;              // y of the ground surface (ghost feet rest here)
+const PX_PER_M = 45;               // pixels of travel per in-game metre
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// ---------- Balance (edit numbers to tune) ----------
+const GRAVITY    = 2400;           // px/s^2
+const JUMP_VEL   = -830;           // first jump
+const JUMP2_VEL  = -760;           // double jump
+const START_SPEED = 275;           // px/s
+const SPEED_PER_CHECKPOINT = 20;   // +px/s every 500m
+const MAX_SPEED  = 580;
+const CHECKPOINT_M = 500;
+const COIN_VALUE = 1;              // gold per coin
+
+// Obstacle table: w/h = hitbox size in px, emoji drawn at font size.
+const OBSTACLES = {
+  raptor: { emoji: '🦖', size: 52, w: 40, h: 46 },
+  viper:  { emoji: '🐍', size: 34, w: 40, h: 22 },
+  rock:   { emoji: '🪨', size: 38, w: 34, h: 28 },
+  puddle: { emoji: '',   size: 0,  w: 62, h: 10 }   // drawn as a shape, not an emoji
+};
+const OBSTACLE_KEYS = ['raptor', 'viper', 'rock', 'puddle'];
+
+// ---------- Game state ----------
+let gameState;                     // 'menu' | 'playing' | 'dead'
+let paused;
+let ghost, obstacles, coins, particles, floaters;
+let distPx, gold, speed, checkpointsPassed;
+let spawnIn, coinIn, scrollFar, scrollMid, simTime, shake;
+let best = parseInt(localStorage.getItem('corpse_run_best') || '0', 10);
+
+function resetGame() {
+  gameState = 'playing';
+  paused = false;
+  ghost = { x: 128, y: GROUND_Y, vy: 0, jumps: 0, dead: false, bob: 0 };
+  obstacles = []; coins = []; particles = []; floaters = [];
+  distPx = 0; gold = 0; speed = START_SPEED; checkpointsPassed = 0;
+  spawnIn = 620;                   // first obstacle arrives with a little breathing room
+  coinIn = 300;
+  scrollFar = 0; scrollMid = 0; simTime = 0; shake = 0;
+  document.getElementById('pauseBtn').textContent = '⏸ Pause';
+  setMsg('Run, ghost, run! Your corpse is out there somewhere…');
+  updateHUD();
+}
+
+function distM() { return Math.floor(distPx / PX_PER_M); }
+
+// ---------- Spawning ----------
+function randGap() {
+  // Gap (in px) to the next obstacle. Shrinks a little as speed rises so
+  // density scales, but never below a comfortably jumpable distance.
+  const t = (speed - START_SPEED) / (MAX_SPEED - START_SPEED || 1);
+  const min = 430 - 70 * t, max = 860 - 160 * t;
+  return min + Math.random() * (max - min);
+}
+
+function spawnObstacle(x) {
+  const key = OBSTACLE_KEYS[Math.floor(Math.random() * OBSTACLE_KEYS.length)];
+  const def = OBSTACLES[key];
+  obstacles.push({ key, x, w: def.w, h: def.h, passed: false });
+  // Past 1000m, sometimes a second obstacle trails close behind — that's
+  // what the double-jump is for.
+  if (distM() > 1000 && Math.random() < 0.30) {
+    const key2 = OBSTACLE_KEYS[Math.floor(Math.random() * OBSTACLE_KEYS.length)];
+    const def2 = OBSTACLES[key2];
+    obstacles.push({ key: key2, x: x + def.w + 118, w: def2.w, h: def2.h, passed: false });
+    return def.w + 118 + def2.w;
+  }
+  return def.w;
+}
+
+function spawnCoinRow(x) {
+  // A little arc or line of coins. Sometimes high (jump for them),
+  // sometimes low (grab them on the run).
+  const high = Math.random() < 0.5;
+  const n = 3 + Math.floor(Math.random() * 3);      // 3–5 coins
+  for (let i = 0; i < n; i++) {
+    const cx = x + i * 34;
+    let cy;
+    if (high) {
+      const t = n === 1 ? 0 : i / (n - 1);          // arc peaking mid-row
+      cy = GROUND_Y - 96 - Math.sin(t * Math.PI) * 42;
+    } else {
+      cy = GROUND_Y - 26;
+    }
+    coins.push({ x: cx, y: cy, taken: false, spin: Math.random() * Math.PI * 2 });
+  }
+  return n * 34;
+}
+
+// ---------- Ghost ----------
+function jump() {
+  if (gameState !== 'playing' || paused) return;
+  if (ghost.jumps === 0) {
+    ghost.vy = JUMP_VEL;
+    ghost.jumps = 1;
+    puff(ghost.x, GROUND_Y, 5);
+  } else if (ghost.jumps === 1) {
+    ghost.vy = JUMP2_VEL;
+    ghost.jumps = 2;
+    ringPuff(ghost.x, ghost.y);
+  }
+}
+
+function ghostHitbox() {
+  // Circle-ish box around the ghost's body (feet at ghost.y).
+  return { x: ghost.x - 15, y: ghost.y - 40, w: 30, h: 38 };
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function obstacleHitbox(o) {
+  return { x: o.x - o.w / 2, y: GROUND_Y - o.h, w: o.w, h: o.h };
+}
+
+// ---------- Particles & floaters ----------
+function puff(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 4,
+      vx: -40 - Math.random() * 50, vy: -15 - Math.random() * 35,
+      ttl: 0.4, max: 0.4, r: 3 + Math.random() * 4, color: '207,216,255'
+    });
+  }
+}
+function ringPuff(x, y) {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    particles.push({
+      x: x + Math.cos(a) * 14, y: y - 18 + Math.sin(a) * 10,
+      vx: Math.cos(a) * 55, vy: Math.sin(a) * 30,
+      ttl: 0.32, max: 0.32, r: 2.5, color: '207,216,255'
+    });
+  }
+}
+function sparkle(x, y) {
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 25 + Math.random() * 45;
+    particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15,
+      ttl: 0.35, max: 0.35, r: 2 + Math.random() * 2, color: '245,197,66'
+    });
+  }
+}
+function addFloater(text, x, y, color) { floaters.push({ text, x, y, color, ttl: 1.0 }); }
+
+// ---------- Death ----------
+function die(cause) {
+  if (gameState !== 'playing') return;
+  gameState = 'dead';
+  ghost.dead = true;
+  shake = 7;
+  puff(ghost.x, ghost.y - 18, 14);
+  const d = distM();
+  if (d > best) {
+    best = d;
+    localStorage.setItem('corpse_run_best', String(best));
+  }
+  document.getElementById('endText').textContent =
+    cause + ' Distance: ' + d + 'm — Gold recovered: ' + gold + 'g. ' +
+    'Best run: ' + best + 'm. The corpse will wait. It has practice.';
+  document.getElementById('endScreen').classList.remove('hidden');
+  updateHUD();
+}
+
+const DEATH_LINES = {
+  raptor: 'A raptor finished what the last raptor started.',
+  viper:  'Stepped on a viper. In ghost form. Impressive, honestly.',
+  rock:   'Tripped over a rock. A ROCK. The corpse run claims another.',
+  puddle: 'Splashed into a puddle and dissolved. Ghost problems.'
+};
+
+// ---------- Main update ----------
+function update(dt) {
+  simTime += dt;
+  if (shake > 0) shake = Math.max(0, shake - dt * 16);
+
+  const dx = speed * dt;
+  distPx += dx;
+  scrollFar += dx * 0.18;
+  scrollMid += dx * 0.45;
+
+  // Checkpoints: every 500m, a graveyard — and a little more speed.
+  const cp = Math.floor(distM() / CHECKPOINT_M);
+  if (cp > checkpointsPassed) {
+    checkpointsPassed = cp;
+    speed = Math.min(MAX_SPEED, START_SPEED + cp * SPEED_PER_CHECKPOINT);
+    addFloater('🪦 ' + (cp * CHECKPOINT_M) + 'm — faster now…', W / 2, 120, '#cfd8ff');
+    setMsg('🪦 Graveyard checkpoint: ' + (cp * CHECKPOINT_M) + 'm. The run speeds up. Rude, but fair.');
+  }
+
+  // Ghost physics
+  ghost.vy += GRAVITY * dt;
+  ghost.y += ghost.vy * dt;
+  if (ghost.y >= GROUND_Y) {
+    if (ghost.jumps > 0 && ghost.vy > 300) puff(ghost.x, GROUND_Y, 4);
+    ghost.y = GROUND_Y;
+    ghost.vy = 0;
+    ghost.jumps = 0;
+  }
+  ghost.bob = Math.sin(simTime * 9) * (ghost.jumps === 0 ? 2.2 : 0);
+
+  // Ghost trail
+  if (Math.random() < 0.55) {
+    particles.push({
+      x: ghost.x - 14, y: ghost.y - 20 + (Math.random() - 0.5) * 16,
+      vx: -speed * 0.35, vy: (Math.random() - 0.5) * 14,
+      ttl: 0.34, max: 0.34, r: 2 + Math.random() * 3, color: '207,216,255'
+    });
+  }
+
+  // Obstacles
+  spawnIn -= dx;
+  if (spawnIn <= 0) {
+    const used = spawnObstacle(W + 70);
+    spawnIn = used + randGap();
+  }
+  const gh = ghostHitbox();
+  for (const o of obstacles) {
+    o.x -= dx;
+    if (rectsOverlap(gh, obstacleHitbox(o))) { die(DEATH_LINES[o.key]); return; }
+  }
+  obstacles = obstacles.filter(o => o.x > -90);
+
+  // Coins
+  coinIn -= dx;
+  if (coinIn <= 0) {
+    const used = spawnCoinRow(W + 60 + Math.random() * 160);
+    coinIn = used + 340 + Math.random() * 420;
+  }
+  for (const c of coins) {
+    c.x -= dx;
+    if (!c.taken &&
+        Math.abs(c.x - ghost.x) < 30 &&
+        Math.abs(c.y - (ghost.y - 22)) < 34) {
+      c.taken = true;
+      gold += COIN_VALUE;
+      sparkle(c.x, c.y);
+      addFloater('+1g', c.x, c.y - 16, '#f5c542');
+    }
+  }
+  coins = coins.filter(c => !c.taken && c.x > -40);
+
+  // Particles & floaters
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.ttl -= dt; }
+  particles = particles.filter(p => p.ttl > 0);
+  for (const f of floaters) { f.y -= 26 * dt; f.ttl -= dt; }
+  floaters = floaters.filter(f => f.ttl > 0);
+
+  updateHUD();
+}
+
+// ---------- Parallax jungle (pre-generated tile patterns) ----------
+// Deterministic pseudo-random so the jungle looks the same every load.
+function mulberry(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeLayer(seed, count, minW, maxW, minH, maxH) {
+  const rnd = mulberry(seed);
+  const trees = [];
+  for (let i = 0; i < count; i++) {
+    trees.push({
+      x: rnd() * 1600,
+      w: minW + rnd() * (maxW - minW),
+      h: minH + rnd() * (maxH - minH)
+    });
+  }
+  return trees;
+}
+const FAR_TREES  = makeLayer(1234, 15, 90, 170, 120, 210);
+const MID_TREES  = makeLayer(987, 11, 70, 130, 90, 170);
+const LAYER_W = 1600;
+
+function drawTreeLayer(trees, scroll, color, baseY) {
+  ctx.fillStyle = color;
+  const off = -(scroll % LAYER_W);
+  for (let rep = 0; rep < 2; rep++) {
+    const baseX = off + rep * LAYER_W;
+    if (baseX > W || baseX + LAYER_W < 0) continue;
+    for (const t of trees) {
+      const x = baseX + t.x;
+      if (x + t.w < 0 || x > W) continue;
+      // Trunk
+      ctx.fillRect(x + t.w * 0.44, baseY - t.h * 0.45, t.w * 0.12, t.h * 0.45);
+      // Canopy: three overlapping circles
+      ctx.beginPath();
+      ctx.arc(x + t.w * 0.5, baseY - t.h * 0.72, t.w * 0.42, 0, Math.PI * 2);
+      ctx.arc(x + t.w * 0.22, baseY - t.h * 0.55, t.w * 0.27, 0, Math.PI * 2);
+      ctx.arc(x + t.w * 0.78, baseY - t.h * 0.55, t.w * 0.27, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// ---------- Rendering ----------
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+
+  // Day-jungle sky
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, '#a8d8a8');
+  sky.addColorStop(0.55, '#cfe8b8');
+  sky.addColorStop(1, '#e8f0c0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+  // Sun
+  ctx.beginPath();
+  ctx.arc(668, 62, 30, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,236,160,0.9)'; ctx.fill();
+  ctx.beginPath();
+  ctx.arc(668, 62, 44, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,236,160,0.22)'; ctx.fill();
+
+  // Parallax layers
+  drawTreeLayer(FAR_TREES, scrollFar, 'rgba(84,140,84,0.55)', GROUND_Y);
+  drawTreeLayer(MID_TREES, scrollMid, 'rgba(46,102,52,0.8)', GROUND_Y);
+
+  // Ground
+  ctx.fillStyle = '#5d8a3c';
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  ctx.fillStyle = '#6fa04a';
+  ctx.fillRect(0, GROUND_Y, W, 7);
+  // Ground speckles scrolling at full speed
+  ctx.fillStyle = 'rgba(30,60,25,0.35)';
+  const gOff = -(distPx % 46);
+  for (let x = gOff; x < W; x += 46) {
+    ctx.fillRect(x + 8, GROUND_Y + 18, 9, 3);
+    ctx.fillRect(x + 28, GROUND_Y + 38, 7, 3);
+  }
+  // Distance ticks every 100m
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.font = '10px Verdana'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  const tickEvery = 100 * PX_PER_M;
+  const firstTick = Math.ceil(distPx / tickEvery) * tickEvery;
+  for (let d = firstTick; d < distPx + W; d += tickEvery) {
+    const x = d - distPx;
+    if (x < -20 || x > W) continue;
+    ctx.fillRect(x, GROUND_Y + 2, 2, 8);
+    ctx.fillText((d / PX_PER_M) + 'm', x + 4, GROUND_Y + 12);
+  }
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // Coins
+  for (const c of coins) {
+    const sq = Math.abs(Math.sin(simTime * 4 + c.spin));
+    ctx.save();
+    ctx.translate(c.x, c.y + Math.sin(simTime * 3 + c.spin) * 2);
+    ctx.scale(0.35 + 0.65 * sq, 1);
+    ctx.font = '22px serif';
+    ctx.fillText('🪙', 0, 0);
+    ctx.restore();
+  }
+
+  // Obstacles
+  for (const o of obstacles) {
+    if (o.key === 'puddle') {
+      ctx.beginPath();
+      ctx.ellipse(o.x, GROUND_Y + 3, o.w / 2 + 6, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(90,160,220,0.75)'; ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(o.x - 8, GROUND_Y + 2, o.w / 4, 3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(200,230,255,0.7)'; ctx.fill();
+    } else {
+      ctx.font = OBSTACLES[o.key].size + 'px serif';
+      ctx.fillText(OBSTACLES[o.key].emoji, o.x, GROUND_Y - OBSTACLES[o.key].size / 2 + 4);
+    }
+  }
+
+  // Particles (behind the ghost's face but above the world)
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.ttl / p.max) * 0.8;
+    ctx.fillStyle = 'rgb(' + p.color + ')';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // The ghost of Benedict
+  const gy = ghost.y + ghost.bob;
+  // Soft glow
+  ctx.beginPath();
+  ctx.arc(ghost.x, gy - 21, 27, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(207,216,255,0.30)'; ctx.fill();
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.font = '46px serif';
+  // Slight tilt: nose down while falling, up while rising
+  ctx.translate(ghost.x, gy - 21);
+  ctx.rotate(ghost.jumps === 0 ? 0 : Math.max(-0.18, Math.min(0.22, ghost.vy / 3200)));
+  ctx.fillText('👻', 0, 0);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // Corpse marker far ahead (a little flavour at the top-right)
+  ctx.font = '20px serif';
+  ctx.fillText('⚰️', W - 26, 26);
+  ctx.font = '10px Verdana'; ctx.fillStyle = 'rgba(20,40,20,0.75)';
+  ctx.fillText('corpse →', W - 26, 44);
+
+  // Floaters
+  ctx.font = 'bold 14px Verdana';
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.ttl);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+// ---------- HUD ----------
+const hudCache = {};
+function setText(id, val) {
+  if (hudCache[id] !== val) { hudCache[id] = val; document.getElementById(id).textContent = val; }
+}
+function updateHUD() {
+  setText('distTxt', distM() + 'm');
+  setText('goldTxt', gold + 'g');
+  const next = (checkpointsPassed + 1) * CHECKPOINT_M;
+  setText('graveTxt', next + 'm');
+  setText('bestTxt', best + 'm');
+}
+function setMsg(t) { document.getElementById('msg').textContent = t; }
+
+// ---------- Input ----------
+function pressJump(ev) {
+  if (ev) ev.preventDefault();
+  if (gameState === 'playing') jump();
+}
+canvas.addEventListener('mousedown', pressJump);
+canvas.addEventListener('touchstart', pressJump, { passive: false });
+document.addEventListener('keydown', ev => {
+  if (ev.code === 'Space' || ev.code === 'ArrowUp' || ev.code === 'KeyW') {
+    ev.preventDefault();
+    if (gameState === 'playing') jump();
+    else if (gameState === 'menu') startFromMenu();
+    else if (gameState === 'dead') restart();
+  } else if (ev.code === 'KeyP') {
+    togglePause();
+  } else if (ev.code === 'Enter') {
+    if (gameState === 'menu') startFromMenu();
+    else if (gameState === 'dead') restart();
+  }
+});
+
+function togglePause() {
+  if (gameState !== 'playing') return;
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+  setMsg(paused ? 'Paused. The corpse waits (it\'s good at that).' : 'Running again!');
+}
+document.getElementById('pauseBtn').onclick = togglePause;
+
+function startFromMenu() {
+  document.getElementById('startScreen').classList.add('hidden');
+  resetGame();
+}
+function restart() {
+  document.getElementById('endScreen').classList.add('hidden');
+  resetGame();
+}
+document.getElementById('startBtn').onclick = startFromMenu;
+document.getElementById('againBtn').onclick = restart;
+if (best > 0) {
+  document.getElementById('bestLine').textContent = 'Your best corpse run so far: ' + best + 'm.';
+}
+
+// ---------- Main loop ----------
+let lastTs = 0;
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
+  lastTs = ts;
+  if (gameState === 'playing' && !paused) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+// Pre-start idle state so the jungle renders behind the start overlay
+gameState = 'menu'; paused = false;
+ghost = { x: 128, y: GROUND_Y, vy: 0, jumps: 0, dead: false, bob: 0 };
+obstacles = []; coins = []; particles = []; floaters = [];
+distPx = 0; gold = 0; speed = START_SPEED; checkpointsPassed = 0;
+spawnIn = 620; coinIn = 300; scrollFar = 0; scrollMid = 0; simTime = 0; shake = 0;
+updateHUD();
+requestAnimationFrame(frame);
+
+// Test hooks (harmless in the browser; used by the headless verifier)
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    W, H, GROUND_Y, PX_PER_M, GRAVITY, JUMP_VEL, JUMP2_VEL,
+    START_SPEED, MAX_SPEED, SPEED_PER_CHECKPOINT, CHECKPOINT_M, OBSTACLES,
+    resetGame, update, jump, spawnObstacle, spawnCoinRow,
+    ghostHitbox, obstacleHitbox, rectsOverlap, distM,
+    get state() {
+      return { gameState, paused, ghost, obstacles, coins, gold, speed, distPx, checkpointsPassed, best };
+    }
+  };
+}
+</script>
+</body>
+</html>
