@@ -32,6 +32,15 @@ you're the ghost.
   (that's what the double-jump is for).
 - ⏸️ **P** pauses. Your best distance is saved in the browser.
 
+## Controls
+
+| Action | Desktop | Mobile |
+|---|---|---|
+| Jump | SPACE, ↑, W, or mouse click | Tap the screen |
+| Start / restart | Enter (or SPACE on the menu) | Tap the button |
+| Pause | P | Pause button |
+| Mute | M | 🔊 button |
+
 ## Tech
 
 - One self-contained `index.html` (~23 KB). Canvas rendering, parallax
