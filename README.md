@@ -1,3 +1,7 @@
+![Corpse Run](assets/banner.svg)
+
+**▶ [Play free](https://games.sensicode99.com/corpse-run/)** · 📱 Mobile ready · [MIT License](LICENSE) · [All SensiCode99 games](https://games.sensicode99.com)
+
 # 👻 Corpse Run
 
 **Benedict died. Again. The walk back is the game.**
