@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="Corpse Run">
+<defs><linearGradient id="banner-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#151b2c"/><stop offset="1" stop-color="#0b0f17"/></linearGradient><linearGradient id="banner-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0f17"/><stop offset="1" stop-color="#0b0f17" stop-opacity="0"/></linearGradient></defs>
+<rect width="1280" height="400" fill="url(#banner-bg)"/>
+<svg x="672" y="0" width="608" height="400" viewBox="0 0 340 230" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="cr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#150b36"/><stop offset=".55" stop-color="#3b1666"/><stop offset="1" stop-color="#0d5b63"/></linearGradient>
+<radialGradient id="cr-moon" cx=".42" cy=".38" r=".65"><stop offset="0" stop-color="#fffbe0"/><stop offset=".7" stop-color="#f4df9a"/><stop offset="1" stop-color="#d9a95c"/></radialGradient>
+<radialGradient id="cr-ghost" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#c9fbff"/><stop offset="1" stop-color="#6fd3e8"/></radialGradient>
+<radialGradient id="cr-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3a6" stop-opacity=".95"/><stop offset=".55" stop-color="#ffd23f" stop-opacity=".45"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient>
+<linearGradient id="cr-ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14555a"/><stop offset="1" stop-color="#071d2b"/></linearGradient>
+<linearGradient id="cr-stone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9c7dd"/><stop offset="1" stop-color="#5d6d8c"/></linearGradient>
+</defs>
+<rect width="340" height="230" fill="url(#cr-sky)"/>
+<g fill="#e8fbff"><circle cx="24" cy="20" r="2"/><circle cx="72" cy="36" r="1.6"/><circle cx="126" cy="16" r="2"/><circle cx="196" cy="28" r="1.6"/><circle cx="238" cy="13" r="2"/><circle cx="326" cy="92" r="1.7"/><path d="M98 52l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM216 58l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>
+<circle cx="292" cy="45" r="48" fill="url(#cr-glow)"/>
+<circle cx="292" cy="45" r="31" fill="url(#cr-moon)" stroke="#2a174d" stroke-width="3.5"/>
+<g fill="#dfc078" opacity=".8"><circle cx="280" cy="36" r="6"/><circle cx="303" cy="56" r="8"/><circle cx="307" cy="30" r="4"/></g>
+<!-- jungle hills and dead trees -->
+<path d="M0 146q48-42 96-22 42-30 88-8 48-24 92 2 34-12 64 4v108H0z" fill="#1c1142"/>
+<g fill="none" stroke="#0b0620" stroke-width="6" stroke-linecap="round">
+<path d="M28 160q2-46-6-74M23 105q-18-16-25-34M24 96q16-20 14-38M25 118q22-8 34-24"/>
+<path d="M326 162q-3-38 5-62M328 116q-20-8-30-24M329 108q13-14 12-30"/>
+</g>
+<g fill="#0e3a44"><path d="M0 230V150q22-18 34 4 18-22 34-2 8 34 2 78zM340 230v-72q-20-16-32 2-16-18-30 0-6 30 0 70z"/></g>
+<path d="M0 164q90-18 178-8 92 10 162-2v76H0z" fill="url(#cr-ground)"/>
+<path d="M22 230q70-42 150-48 86-7 148 14l20 34z" fill="#6d5978"/>
+<path d="M48 230q66-34 132-39 74-6 126 12l14 27z" fill="#96809a"/>
+<g fill="#5d4868"><ellipse cx="92" cy="212" rx="14" ry="4"/><ellipse cx="178" cy="202" rx="17" ry="4"/><ellipse cx="262" cy="216" rx="15" ry="4"/></g>
+<!-- background tombstones -->
+<g fill="#465878" stroke="#160d30" stroke-width="3.5" stroke-linejoin="round">
+<path d="M48 170v-30q0-13 14-13t14 13v30z" transform="rotate(-6 62 170)"/>
+<path d="M112 162v-22q0-10 11-10t11 10v22z" transform="rotate(5 123 162)"/>
+<path d="M218 158v-20q0-9 10-9t10 9v20z"/>
+<path d="M84 158h7v-24h12v-8H91v-10h-7v10H72v8h12z"/>
+</g>
+<!-- glowing destination: tombstone, resting body, coins -->
+<circle cx="292" cy="150" r="58" fill="url(#cr-glow)"/>
+<g stroke="#160d30" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M274 186v-58q0-24 24-24t24 24v58z" fill="url(#cr-stone)"/>
+<path d="M284 178v-48q0-16 14-16t14 16v48" fill="none" stroke="#42516e" stroke-width="3"/>
+<path d="M288 132h20M291 145h14" stroke="#42516e" stroke-width="4"/>
+<path d="M313 108l-7 12 9 5-8 11" fill="none" stroke="#42516e" stroke-width="2.5"/>
+<path d="M262 190h76l5 12h-86z" fill="#42516e"/>
+<!-- the body waiting, peacefully horizontal -->
+<path d="M238 198q28-10 58-4l28 6q6 8-5 11h-72q-14-3-9-13Z" fill="#7a4a9e"/>
+<circle cx="240" cy="194" r="11" fill="#f2b98a"/>
+<path d="M230 191q2-13 15-12 8 2 7 10-11-6-22 2Z" fill="#3a2418"/>
+<path d="M238 195q4 3 8 0" fill="none" stroke="#3a2418" stroke-width="2.5"/>
+<path d="M316 199l16-4 3 10-16 5z" fill="#2a174d"/>
+</g>
+<g fill="#ffd23f" stroke="#8a5200" stroke-width="2.6">
+<circle cx="242" cy="114" r="9"/><circle cx="234" cy="72" r="9"/><circle cx="262" cy="80" r="9"/><circle cx="252" cy="190" r="8"/><circle cx="330" cy="184" r="8"/>
+</g>
+<g fill="none" stroke="#c47f00" stroke-width="2.4"><circle cx="242" cy="114" r="4.5"/><circle cx="234" cy="72" r="4.5"/><circle cx="262" cy="80" r="4.5"/></g>
+<!-- raptor hazard chasing in -->
+<g transform="translate(-6,28)" stroke="#12081f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 150q28-4 40-22 10-16 30-15 16 2 18 16 1 18-16 27-20 10-38 2-18 4-34-8Z" fill="#4d7a3a"/>
+<path d="M66 116q8-18 30-18l20 6q4 8-5 11l-24 4q-16 4-21-3Z" fill="#65954a"/>
+<path d="M88 118l24-3-4 10-20 2z" fill="#57162b"/>
+<g fill="#fff4cf" stroke-width="1.8"><path d="M94 117l3 7 4-8zM104 115l3 7 4-8z"/></g>
+<circle cx="88" cy="107" r="5" fill="#ffd23f"/><circle cx="90" cy="107" r="2.4" fill="#12081f" stroke="none"/>
+<path d="M38 122l-6-13 14 5M58 112l-2-14 12 8" fill="#ff8a3d"/>
+<path d="M46 152q-6 18 4 30l14 2M72 150q14 10 12 28l15 6" fill="none" stroke-width="7" stroke="#3c612e"/>
+<path d="M78 132q14 2 20 12" fill="none" stroke-width="5" stroke="#3c612e"/>
+</g>
+<!-- motion trails -->
+<g fill="none" stroke-linecap="round">
+<path d="M62 82h52M46 104h66M70 128h44" stroke="#6fd3e8" stroke-width="6" opacity=".75"/>
+<path d="M82 66h34M58 150h48" stroke="#c9fbff" stroke-width="4" opacity=".7"/>
+</g>
+<!-- hero ghost, sprinting right -->
+<g stroke="#18304f" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M128 178q-20-8-24-34-5-38 8-70 12-32 45-38 36-6 55 22 17 25 10 62-4 22 8 38-14 4-22-8-5 16-20 18-12 1-18-12-8 14-22 14-12 0-20-12z" fill="url(#cr-ghost)"/>
+<path d="M196 58q24 22 18 68-2 18 6 30-10 1-15-8 6-48-9-90Z" fill="#8fdcf0" opacity=".8" stroke="none"/>
+<!-- trailing arm -->
+<path d="M122 112q-28-2-40 16 2 12 16 11 16-2 28-12z" fill="url(#cr-ghost)"/>
+<!-- pumping front arm -->
+<path d="M202 108q30-8 42 8 3 13-11 16-18 3-34-6z" fill="url(#cr-ghost)"/>
+<!-- headband, tails flying -->
+<path d="M112 66q40-18 86-4l4 15q-46-12-88 3z" fill="#ff4f5e"/>
+<path d="M114 68q-30-14-48-4l10 10-14 4q22 10 48 4z" fill="#d92c45"/>
+<circle cx="164" cy="66" r="8" fill="#ffd23f"/>
+<!-- determined face -->
+<circle cx="158" cy="96" r="10" fill="#fff"/>
+<circle cx="191" cy="94" r="10" fill="#fff"/>
+<circle cx="163" cy="97" r="5" fill="#160d30" stroke="none"/><circle cx="196" cy="95" r="5" fill="#160d30" stroke="none"/>
+<circle cx="165" cy="94" r="1.8" fill="#fff" stroke="none"/><circle cx="198" cy="92" r="1.8" fill="#fff" stroke="none"/>
+<path d="M144 80l26 7M204 78l-24 8" fill="none" stroke-width="6"/>
+<ellipse cx="181" cy="124" rx="11" ry="14" fill="#2a174d" transform="rotate(-8 181 124)"/>
+<path d="M173 132q8 7 17 1-3 8-10 8t-7-9Z" fill="#ff7b8a"/>
+<ellipse cx="138" cy="118" rx="9" ry="5.5" fill="#ff9db0" opacity=".85" stroke="none"/>
+<ellipse cx="210" cy="114" rx="8" ry="5" fill="#ff9db0" opacity=".85" stroke="none"/>
+<path d="M132 150q18 10 38 6" fill="none" stroke="#8fdcf0" stroke-width="4"/>
+</g>
+<!-- viper in the path -->
+<g transform="translate(-62,2)" stroke="#12081f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M168 218q24-16 44-4 16 10 34 0" fill="none" stroke="#35b36b" stroke-width="13"/>
+<path d="M168 218q24-16 44-4 16 10 34 0" fill="none" stroke="#ffd23f" stroke-width="13" stroke-dasharray="5 13" opacity=".85"/>
+<path d="M238 200q16-12 30-4 8 8-2 15-16 9-30-1z" fill="#35b36b"/>
+<circle cx="256" cy="202" r="4" fill="#ffd23f"/><circle cx="257" cy="202" r="1.8" fill="#12081f" stroke="none"/>
+<path d="M268 210q12 0 17-6M285 204l7-4M285 204l8 2" fill="none" stroke="#ff4f5e" stroke-width="3"/>
+<path d="M166 218l-16-8 4 12-12 2z" fill="#e8dcc0"/>
+</g>
+<g fill="#0e3a44"><path d="M8 230q2-22 12-30 2 16 8 22 4-14 12-20 4 14 2 28zM300 230q0-18 10-26 3 14 8 18 5-12 12-16 4 12 3 24z"/></g>
+<g fill="#8ff2d8"><circle cx="52" cy="196" r="2.6"/><circle cx="150" cy="52" r="2.4"/><circle cx="246" cy="126" r="2.6"/><circle cx="120" cy="206" r="2.2"/></g>
+</svg>
+<rect x="620" width="150" height="400" fill="url(#banner-fade)"/>
+<rect x="64" y="58" width="46" height="6" rx="3" fill="#7de3ff"/>
+<text x="64" y="96" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="5" fill="#7de3ff">SENSICODE99 GAMES</text>
+<text x="64" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="800" fill="#f4f6fb" letter-spacing="-1">Corpse</text><text x="64" y="246" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="800" fill="#f4f6fb" letter-spacing="-1">Run</text>
+<text x="64" y="322" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#9fb0c7">You died. Again. Run it back.</text>
+<text x="64" y="362" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="1.5" fill="#5f7089">FREE IN YOUR BROWSER · MOBILE READY · OPEN SOURCE</text>
+</svg>
