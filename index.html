@@ -199,11 +199,15 @@ const CHECKPOINT_M = 500;
 const COIN_VALUE = 1;              // gold per coin
 
 // Obstacle table: w/h = hitbox size in px, emoji drawn at font size.
+// yOff lifts the hitbox off the ground (flying obstacles); unlockM is the
+// distance at which the obstacle joins the spawn pool.
 const OBSTACLES = {
   raptor: { emoji: '🦖', size: 52, w: 40, h: 46 },
   viper:  { emoji: '🐍', size: 34, w: 40, h: 22 },
   rock:   { emoji: '🪨', size: 38, w: 34, h: 28 },
-  puddle: { emoji: '',   size: 0,  w: 62, h: 10 }   // drawn as a shape, not an emoji
+  puddle: { emoji: '',   size: 0,  w: 62, h: 10 },   // drawn as a shape, not an emoji
+  bat:    { emoji: '🦇', size: 36, w: 38, h: 28, yOff: 30, unlockM: 500 },  // flies at head height — duck!
+  log:    { emoji: '🪵', size: 44, w: 76, h: 24, unlockM: 1000 }            // wide — needs a committed jump
 };
 const OBSTACLE_KEYS = ['raptor', 'viper', 'rock', 'puddle'];
 
@@ -213,6 +217,7 @@ let paused;
 let ghost, obstacles, coins, particles, floaters;
 let distPx, gold, speed, checkpointsPassed;
 let spawnIn, coinIn, scrollFar, scrollMid, simTime, shake;
+let batWarned, logWarned;          // one-time "new threat" callouts per run
 let best = parseInt(localStorage.getItem('corpse_run_best') || '0', 10);
 
 // ---------- Hub stats (shared with the games hub page) ----------
@@ -828,6 +833,7 @@ function resetGame() {
   spawnIn = 620;                   // first obstacle arrives with a little breathing room
   coinIn = 300;
   scrollFar = 0; scrollMid = 0; simTime = 0; shake = 0;
+  batWarned = false; logWarned = false;
   document.getElementById('pauseBtn').textContent = '⏸ Pause';
   setMsg('Run, ghost, run! Your corpse is out there somewhere…');
   AU.start();
@@ -845,17 +851,32 @@ function randGap() {
   return min + Math.random() * (max - min);
 }
 
+// The spawn pool grows with distance: the base set from the start, bats
+// join at 500m, fallen logs at 1000m — so a long run keeps showing the
+// player something new instead of just getting faster.
+function spawnPool() {
+  const d = distM();
+  const pool = OBSTACLE_KEYS.slice();
+  for (const k of ['bat', 'log']) {
+    if (d >= OBSTACLES[k].unlockM) pool.push(k);
+  }
+  return pool;
+}
+
 function spawnObstacle(x) {
-  const key = OBSTACLE_KEYS[Math.floor(Math.random() * OBSTACLE_KEYS.length)];
+  const pool = spawnPool();
+  const key = pool[Math.floor(Math.random() * pool.length)];
   const def = OBSTACLES[key];
-  obstacles.push({ key, x, w: def.w, h: def.h, passed: false });
+  obstacles.push({ key, x, w: def.w, h: def.h, yOff: def.yOff || 0, passed: false, phase: Math.random() * Math.PI * 2 });
   // Past 1000m, sometimes a second obstacle trails close behind — that's
-  // what the double-jump is for.
+  // what the double-jump (and the slam) is for.
   if (distM() > 1000 && Math.random() < 0.30) {
-    const key2 = OBSTACLE_KEYS[Math.floor(Math.random() * OBSTACLE_KEYS.length)];
+    let key2 = pool[Math.floor(Math.random() * pool.length)];
+    if (key2 === 'bat' && key === 'bat') key2 = 'rock';   // never bat-into-bat
     const def2 = OBSTACLES[key2];
-    obstacles.push({ key: key2, x: x + def.w + 118, w: def2.w, h: def2.h, passed: false });
-    return def.w + 118 + def2.w;
+    const gap = key === 'bat' ? 168 : 118;   // ducking out from under a bat needs a beat more room
+    obstacles.push({ key: key2, x: x + def.w + gap, w: def2.w, h: def2.h, yOff: def2.yOff || 0, passed: false, phase: Math.random() * Math.PI * 2 });
+    return def.w + gap + def2.w;
   }
   return def.w;
 }
@@ -918,7 +939,7 @@ function rectsOverlap(a, b) {
 }
 
 function obstacleHitbox(o) {
-  return { x: o.x - o.w / 2, y: GROUND_Y - o.h, w: o.w, h: o.h };
+  return { x: o.x - o.w / 2, y: GROUND_Y - (o.yOff || 0) - o.h, w: o.w, h: o.h };
 }
 
 // ---------- Particles & floaters ----------
@@ -980,7 +1001,9 @@ const DEATH_LINES = {
   raptor: 'A raptor finished what the last raptor started.',
   viper:  'Stepped on a viper. In ghost form. Impressive, honestly.',
   rock:   'Tripped over a rock. A ROCK. The corpse run claims another.',
-  puddle: 'Splashed into a puddle and dissolved. Ghost problems.'
+  puddle: 'Splashed into a puddle and dissolved. Ghost problems.',
+  bat:    'Flew face-first into a bat. Ducking exists for a reason.',
+  log:    'Tripped over an entire tree. The jungle is redecorating.'
 };
 
 // ---------- Main update ----------
@@ -1001,6 +1024,18 @@ function update(dt) {
     addFloater('🪦 ' + (cp * CHECKPOINT_M) + 'm — faster now…', W / 2, 120, '#cfd8ff');
     setMsg('🪦 Graveyard checkpoint: ' + (cp * CHECKPOINT_M) + 'm. The run speeds up. Rude, but fair.');
     AU.milestone();
+  }
+
+  // New-threat callouts, once per run, as each obstacle type unlocks.
+  if (!batWarned && distM() >= OBSTACLES.bat.unlockM) {
+    batWarned = true;
+    addFloater('🦇 Bats ahead — duck! (↓ / S)', W / 2, 150, '#f5c542');
+    setMsg('🦇 Bats hunt at head height now. Hold ↓ / S or the ▼ Duck button to stay low.');
+  }
+  if (!logWarned && distM() >= OBSTACLES.log.unlockM) {
+    logWarned = true;
+    addFloater('🪵 Fallen logs ahead!', W / 2, 150, '#f5c542');
+    setMsg('🪵 Fallen logs on the trail — wide ones. Commit to the jump.');
   }
 
   // Ghost physics
@@ -1035,10 +1070,13 @@ function update(dt) {
     if (rectsOverlap(gh, obstacleHitbox(o))) { die(DEATH_LINES[o.key]); return; }
     // Near miss: the obstacle's trailing edge slips past the ghost and
     // the ghost cleared it by less than 55px — close enough to feel it.
+    // (Ground obstacles only; the clearance math is ground-based.)
     if (!o.passed && o.x + o.w / 2 < ghost.x - 15) {
       o.passed = true;
-      const clearance = (GROUND_Y - o.h) - ghost.y;
-      if (clearance >= 0 && clearance < 55) AU.nearMiss();
+      if (!(o.yOff > 0)) {
+        const clearance = (GROUND_Y - o.h) - ghost.y;
+        if (clearance >= 0 && clearance < 55) AU.nearMiss();
+      }
     }
   }
   obstacles = obstacles.filter(o => o.x > -90);
@@ -1182,7 +1220,11 @@ function draw() {
 
   // Obstacles
   for (const o of obstacles) {
-    if (o.key === 'puddle') {
+    if (o.key === 'bat') {
+      const bobY = Math.sin(simTime * 9 + (o.phase || 0)) * 3;
+      ctx.font = OBSTACLES.bat.size + 'px serif';
+      ctx.fillText(OBSTACLES.bat.emoji, o.x, GROUND_Y - (o.yOff || 0) - o.h / 2 + bobY);
+    } else if (o.key === 'puddle') {
       ctx.beginPath();
       ctx.ellipse(o.x, GROUND_Y + 3, o.w / 2 + 6, 7, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(90,160,220,0.75)'; ctx.fill();
@@ -1343,6 +1385,7 @@ ghost = { x: 128, y: GROUND_Y, vy: 0, jumps: 0, dead: false, bob: 0, ducking: fa
 obstacles = []; coins = []; particles = []; floaters = [];
 distPx = 0; gold = 0; speed = START_SPEED; checkpointsPassed = 0;
 spawnIn = 620; coinIn = 300; scrollFar = 0; scrollMid = 0; simTime = 0; shake = 0;
+batWarned = false; logWarned = false;
 updateHUD();
 requestAnimationFrame(frame);
 
